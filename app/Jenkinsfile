@@ -25,6 +25,19 @@ pipeline {
         }
       }
     }
+    stage('Docker Build & Push') {
+      steps {
+        withCredentials([usernamePassword(credentialsId: 'dockerhub-creds', usernameVariable: 'DOCKER_USER', passwordVariable: 'DOCKER_PASS')]) {
+          sh '''
+            echo "$DOCKER_PASS" | docker login -u "$DOCKER_USER" --password-stdin
+            docker build -t ${DOCKER_USER}/fuchka-backend:${SHORT_SHA} app/backend
+            docker build -t ${DOCKER_USER}/fuchka-frontend:${SHORT_SHA} app/frontend
+            docker push ${DOCKER_USER}/fuchka-backend:${SHORT_SHA}
+            docker push ${DOCKER_USER}/fuchka-frontend:${SHORT_SHA}
+          '''
+        }
+      }
+    }
     stage('Deploy & Health Check (with Auto-Rollback)') {
       steps {
         withCredentials([
