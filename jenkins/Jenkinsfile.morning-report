@@ -1,0 +1,33 @@
+pipeline {
+  agent { label 'linux' }
+  triggers {
+    cron('H 8 * * *')
+  }
+  stages {
+    stage('Collect & Grade Metrics') {
+      steps {
+        sh 'chmod +x scripts/linux/morning_report.sh && ./scripts/linux/morning_report.sh'
+        script {
+          def status = readFile('grade_status.env').trim()
+          if (status.contains('HAS_F=true')) {
+            currentBuild.result = 'UNSTABLE'
+            echo 'WARNING: One or more metrics received grade F! Marking build UNSTABLE.'
+          }
+        }
+      }
+    }
+    stage('Publish & Archive Report') {
+      steps {
+        publishHTML(target: [
+          allowMissing: false,
+          alwaysLinkToLastBuild: true,
+          keepAll: true,
+          reportDir: '.',
+          reportFiles: 'report.html',
+          reportName: 'Morning Health Report'
+        ])
+        archiveArtifacts artifacts: 'report.html', fingerprint: true
+      }
+    }
+  }
+}
