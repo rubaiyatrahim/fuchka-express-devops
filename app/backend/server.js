@@ -10,22 +10,21 @@ app.use(express.json());
 
 // Health check (verifies both Express API and PostgreSQL)
 app.get(['/health', '/api/health'], async (req, res) => {
-  // try {
-  //   await pool.query('SELECT 1');
-  //   res.status(200).json({
-  //     status: 'ok',
-  //     database: 'connected',
-  //     shop: 'Fuchka Express',
-  //     owner: 'Md. Rubaiyat Rahim',
-  //   });
-  // } catch (err) {
-  //   res.status(500).json({
-  //     status: 'error',
-  //     database: 'disconnected',
-  //     error: err.message,
-  //   });
-  // }
-  res.status(500).json({ status: 'broken', message: 'Simulated failure for rollback test' });
+  try {
+    await pool.query('SELECT 1');
+    res.status(200).json({
+      status: 'ok',
+      database: 'connected',
+      shop: 'Fuchka Express',
+      owner: 'Md. Rubaiyat Rahim',
+    });
+  } catch (err) {
+    res.status(500).json({
+      status: 'error',
+      database: 'disconnected',
+      error: err.message,
+    });
+  }
 });
 
 // Read orders from PostgreSQL
