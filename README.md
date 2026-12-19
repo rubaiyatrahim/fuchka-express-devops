@@ -19,3 +19,9 @@ Jenkins controller runs as a `systemd` service on `butler` (`ostadvm`) with admi
 Scheduled daily via `cron('H 8 * * *')` on the `shop` (`linux`) agent. Collects hostname, uptime, CPU load, memory (`free -m`), disk (`df -h`), top 5 processes by CPU, `docker ps`, and open ports (`ss -tulpn`), grades each metric `A`–`F`, publishes the styled HTML report card via the HTML Publisher plugin, archives `report.html`, and marks the build `UNSTABLE` if any metric gets an `F`.
 
 ![S2](screenshots/S2-report-card.png)
+---
+
+### Mission 3: Two Kitchens
+Parameterized cross-OS pipeline (`TARGET = both | linux | windows`) running `scripts/linux/kitchen_clean.sh` on `shop` (`linux`) and `scripts/windows/kitchen_clean.ps1` on `accounts-pc` (`windows`) in parallel. Performs `/tmp` cleanup and log rotation on Linux alongside disk usage, top 10 running services reporting, and temp cleanup on Windows, with failure alerts identifying which kitchen failed.
+
+![S3](screenshots/S3-two-kitchens.png)
