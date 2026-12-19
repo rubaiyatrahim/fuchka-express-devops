@@ -1,0 +1,50 @@
+def failedKitchens = []
+
+pipeline {
+  agent none
+  parameters {
+    choice(name: 'TARGET', choices: ['both', 'linux', 'windows'], description: 'Select kitchen to clean')
+  }
+  stages {
+    stage('Kitchen Maintenance') {
+      parallel {
+        stage('Linux Kitchen') {
+          when { expression { params.TARGET in ['linux', 'both'] } }
+          agent { label 'linux' }
+          steps {
+            script {
+              try {
+                sh 'chmod +x scripts/linux/kitchen_clean.sh && ./scripts/linux/kitchen_clean.sh'
+              } catch (err) {
+                failedKitchens << 'Linux Kitchen (shop)'
+                throw err
+              }
+            }
+          }
+        }
+        stage('Windows Kitchen') {
+          when { expression { params.TARGET in ['windows', 'both'] } }
+          agent { label 'windows' }
+          steps {
+            script {
+              try {
+                powershell 'powershell -ExecutionPolicy Bypass -File scripts/windows/kitchen_clean.ps1'
+              } catch (err) {
+                failedKitchens << 'Windows Kitchen (accounts-pc)'
+                throw err
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  post {
+    failure {
+      echo "FAILURE ALERT: The following kitchen failed -> ${failedKitchens.join(', ')}"
+    }
+    success {
+      echo "All targeted kitchens (${params.TARGET}) completed cleanly."
+    }
+  }
+}
