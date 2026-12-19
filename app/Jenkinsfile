@@ -25,19 +25,6 @@ pipeline {
         }
       }
     }
-    stage('Docker Build & Push') {
-      steps {
-        withCredentials([usernamePassword(credentialsId: 'dockerhub-creds', usernameVariable: 'DOCKER_USER', passwordVariable: 'DOCKER_PASS')]) {
-          sh '''
-            echo "$DOCKER_PASS" | docker login -u "$DOCKER_USER" --password-stdin
-            docker build -t ${DOCKER_USER}/fuchka-backend:${SHORT_SHA} app/backend
-            docker build -t ${DOCKER_USER}/fuchka-frontend:${SHORT_SHA} app/frontend
-            docker push ${DOCKER_USER}/fuchka-backend:${SHORT_SHA}
-            docker push ${DOCKER_USER}/fuchka-frontend:${SHORT_SHA}
-          '''
-        }
-      }
-    }
     stage('Deploy & Health Check (with Auto-Rollback)') {
       steps {
         withCredentials([
@@ -64,18 +51,21 @@ pipeline {
 
               HEALTHY=false
               for i in 1 2 3 4 5 6 7 8 9 10; do
-                if curl -sf http://localhost/api/health > /dev/null; then
+                echo "Health check attempt \$i..."
+                if curl -sf http://127.0.0.1/api/health; then
+                  echo ""
                   HEALTHY=true
                   break
                 fi
                 sleep 3
               done
 
-              if [ "\$HEALTHY" != "true" ]; then
+              if [ "\${HEALTHY}" != "true" ]; then
                 echo "HEALTH CHECK FAILED for tag ${SHORT_SHA}!"
-                if [ -n "\$PREV_TAG" ] && [ "\$PREV_TAG" != "${SHORT_SHA}" ]; then
-                  echo "ROLLING BACK automatically to previous healthy tag: \$PREV_TAG"
-                  export IMAGE_TAG="\$PREV_TAG"
+                curl -i http://127.0.0.1/api/health || true
+                if [ -n "\${PREV_TAG}" ] && [ "\${PREV_TAG}" != "${SHORT_SHA}" ]; then
+                  echo "ROLLING BACK automatically to previous healthy tag: \${PREV_TAG}"
+                  export IMAGE_TAG="\${PREV_TAG}"
                   docker compose pull
                   docker compose up -d
                 fi
