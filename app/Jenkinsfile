@@ -49,22 +49,21 @@ pipeline {
             ssh -i "$SSH_KEY" -o StrictHostKeyChecking=no ${SHOP_USER}@${SHOP_HOST} "sudo mkdir -p ${APP_DIR} && sudo chown ${SHOP_USER}:${SHOP_USER} ${APP_DIR}"
             scp -i "$SSH_KEY" -o StrictHostKeyChecking=no app/docker-compose.yml ${SHOP_USER}@${SHOP_HOST}:${APP_DIR}/docker-compose.yml
 
-            ssh -i "$SSH_KEY" -o StrictHostKeyChecking=no ${SHOP_USER}@${SHOP_HOST} bash -s <<EOF
+            ssh -i "$SSH_KEY" -o StrictHostKeyChecking=no ${SHOP_USER}@${SHOP_HOST} \
+              "APP_DIR='${APP_DIR}' DOCKERHUB_USER='${DOCKER_USER}' IMAGE_TAG='${SHORT_SHA}' POSTGRES_PASSWORD='${DB_PASS}' bash -s" <<'REMOTE_EOF'
               set -e
-              cd ${APP_DIR}
-              PREV_TAG=\$(docker inspect --format='{{index (split .Config.Image ":") 1}}' fuchka-backend 2>/dev/null || echo "")
-              echo "Previous running tag: \${PREV_TAG:-none}"
+              cd "$APP_DIR"
 
-              export DOCKERHUB_USER="${DOCKER_USER}"
-              export IMAGE_TAG="${SHORT_SHA}"
-              export POSTGRES_PASSWORD="${DB_PASS}"
+              PREV_TAG=$(docker inspect --format='{{.Config.Image}}' fuchka-backend 2>/dev/null | cut -d: -f2 || echo "")
+              echo "Previous running tag: ${PREV_TAG:-none}"
 
+              export DOCKERHUB_USER IMAGE_TAG POSTGRES_PASSWORD
               docker compose pull
               docker compose up -d
 
               HEALTHY=false
               for i in 1 2 3 4 5 6 7 8 9 10; do
-                echo "Health check attempt \$i..."
+                echo "Health check attempt $i..."
                 if curl -sf http://127.0.0.1/api/health; then
                   echo ""
                   HEALTHY=true
@@ -73,20 +72,20 @@ pipeline {
                 sleep 3
               done
 
-              if [ "\${HEALTHY}" != "true" ]; then
-                echo "HEALTH CHECK FAILED for tag ${SHORT_SHA}!"
+              if [ "$HEALTHY" != "true" ]; then
+                echo "HEALTH CHECK FAILED for tag $IMAGE_TAG!"
                 curl -i http://127.0.0.1/api/health || true
-                if [ -n "\${PREV_TAG}" ] && [ "\${PREV_TAG}" != "${SHORT_SHA}" ]; then
-                  echo "ROLLING BACK automatically to previous healthy tag: \${PREV_TAG}"
-                  export IMAGE_TAG="\${PREV_TAG}"
+                if [ -n "$PREV_TAG" ] && [ "$PREV_TAG" != "$IMAGE_TAG" ]; then
+                  echo "ROLLING BACK automatically to previous healthy tag: $PREV_TAG"
+                  export IMAGE_TAG="$PREV_TAG"
                   docker compose pull
                   docker compose up -d
                 fi
                 exit 1
               fi
 
-              echo "Deployment healthy on tag ${SHORT_SHA}!"
-EOF
+              echo "Deployment healthy on tag $IMAGE_TAG!"
+REMOTE_EOF
           '''
         }
       }
