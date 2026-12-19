@@ -25,3 +25,14 @@ Scheduled daily via `cron('H 8 * * *')` on the `shop` (`linux`) agent. Collects 
 Parameterized cross-OS pipeline (`TARGET = both | linux | windows`) running `scripts/linux/kitchen_clean.sh` on `shop` (`linux`) and `scripts/windows/kitchen_clean.ps1` on `accounts-pc` (`windows`) in parallel. Performs `/tmp` cleanup and log rotation on Linux alongside disk usage, top 10 running services reporting, and temp cleanup on Windows, with failure alerts identifying which kitchen failed.
 
 ![S3](screenshots/S3-two-kitchens.png)
+---
+
+### Mission 4: Open the Shop (CI/CD & Automated Rollback)
+GitHub webhook-driven pipeline (`app/Jenkinsfile`) running tests, building commit-SHA Docker images, pushing to Docker Hub, deploying to `/opt/fuchka-express` over SSH, and verifying `/api/health` against PostgreSQL.
+
+![S4](screenshots/S4-shop-open.png)
+
+**Automated Rollback on Failed Health Check:**
+Pushed a broken commit causing `/api/health` to return HTTP 500; the pipeline detected the failure and automatically rolled back to the previous healthy image tag.
+
+![S5](screenshots/S5-rollback.png)
