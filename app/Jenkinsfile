@@ -1,0 +1,92 @@
+pipeline {
+  agent { label 'linux' }
+  triggers {
+    githubPush()
+  }
+  environment {
+    APP_DIR   = '/opt/fuchka-express'
+    SHOP_HOST = '127.0.0.1'
+    SHOP_USER = 'rubaiyat'
+  }
+  stages {
+    stage('Checkout') {
+      steps {
+        checkout scm
+        script {
+          env.SHORT_SHA = sh(script: 'git rev-parse --short HEAD', returnStdout: true).trim()
+          echo "Building commit SHA: ${env.SHORT_SHA}"
+        }
+      }
+    }
+    stage('Test') {
+      steps {
+        dir('app/backend') {
+          sh 'npm ci && npm test'
+        }
+      }
+    }
+    stage('Docker Build & Push') {
+      steps {
+        withCredentials([usernamePassword(credentialsId: 'dockerhub-creds', usernameVariable: 'DOCKER_USER', passwordVariable: 'DOCKER_PASS')]) {
+          sh '''
+            echo "$DOCKER_PASS" | docker login -u "$DOCKER_USER" --password-stdin
+            docker build -t ${DOCKER_USER}/fuchka-backend:${SHORT_SHA} app/backend
+            docker build -t ${DOCKER_USER}/fuchka-frontend:${SHORT_SHA} app/frontend
+            docker push ${DOCKER_USER}/fuchka-backend:${SHORT_SHA}
+            docker push ${DOCKER_USER}/fuchka-frontend:${SHORT_SHA}
+          '''
+        }
+      }
+    }
+    stage('Deploy & Health Check (with Auto-Rollback)') {
+      steps {
+        withCredentials([
+          usernamePassword(credentialsId: 'dockerhub-creds', usernameVariable: 'DOCKER_USER', passwordVariable: 'DOCKER_PASS'),
+          string(credentialsId: 'fuchka-db-password', variable: 'DB_PASS'),
+          sshUserPrivateKey(credentialsId: 'shop-ssh-key', keyFileVariable: 'SSH_KEY')
+        ]) {
+          sh '''
+            ssh -i "$SSH_KEY" -o StrictHostKeyChecking=no ${SHOP_USER}@${SHOP_HOST} "sudo mkdir -p ${APP_DIR} && sudo chown ${SHOP_USER}:${SHOP_USER} ${APP_DIR}"
+            scp -i "$SSH_KEY" -o StrictHostKeyChecking=no app/docker-compose.yml ${SHOP_USER}@${SHOP_HOST}:${APP_DIR}/docker-compose.yml
+
+            ssh -i "$SSH_KEY" -o StrictHostKeyChecking=no ${SHOP_USER}@${SHOP_HOST} bash -s <<EOF
+              set -e
+              cd ${APP_DIR}
+              PREV_TAG=\$(docker inspect --format='{{index (split .Config.Image ":") 1}}' fuchka-backend 2>/dev/null || echo "")
+              echo "Previous running tag: \${PREV_TAG:-none}"
+
+              export DOCKERHUB_USER="${DOCKER_USER}"
+              export IMAGE_TAG="${SHORT_SHA}"
+              export POSTGRES_PASSWORD="${DB_PASS}"
+
+              docker compose pull
+              docker compose up -d
+
+              HEALTHY=false
+              for i in \$(seq 1 10); do
+                if curl -sf http://localhost/api/health > /dev/null; then
+                  HEALTHY=true
+                  break
+                fi
+                sleep 3
+              done
+
+              if [ "\$HEALTHY" != "true" ]; then
+                echo "HEALTH CHECK FAILED for tag ${SHORT_SHA}!"
+                if [ -n "\$PREV_TAG" ] && [ "\$PREV_TAG" != "${SHORT_SHA}" ]; then
+                  echo "ROLLING BACK automatically to previous healthy tag: \$PREV_TAG"
+                  export IMAGE_TAG="\$PREV_TAG"
+                  docker compose pull
+                  docker compose up -d
+                fi
+                exit 1
+              fi
+
+              echo "Deployment healthy on tag ${SHORT_SHA}!"
+EOF
+          '''
+        }
+      }
+    }
+  }
+}
