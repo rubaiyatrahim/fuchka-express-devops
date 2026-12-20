@@ -4,7 +4,7 @@ terraform {
   backend "s3" {
     bucket         = "rubaiyatrahim-fuchka-tfstate"
     key            = "eid-rush/terraform.tfstate"
-    region         = "ap-south-1"
+    region         = "ap-southeast-1"
     dynamodb_table = "fuchka-tfstate-lock"
     encrypt        = true
   }

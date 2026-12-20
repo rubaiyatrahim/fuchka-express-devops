@@ -1,7 +1,7 @@
 variable "aws_region" {
   type        = string
   description = "AWS region for the Eid Rush EC2 server"
-  default     = "ap-south-1"
+  default     = "ap-southeast-1"
 }
 
 variable "instance_type" {
