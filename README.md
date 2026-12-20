@@ -38,7 +38,15 @@ Pushed a broken commit causing `/api/health` to return HTTP 500; the pipeline de
 ![S5](screenshots/S5-rollback.png)
 ---
 
-### Mission 5: Eid Rush (Infrastructure as Code with Terraform)
-Parameterized Jenkins pipeline (`jenkins/Jenkinsfile.terraform`) managing the scaled **Fuchka Express** stack (`terraform/`) with configurable backend replicas (`backend_replicas`), isolated Docker network (`fuchka-eid-rush-net`), and persistent volume (`fuchka-eid-pgdata`).
+### Mission 5: Eid Rush (Infrastructure as Code with Terraform on AWS)
+Automated AWS provisioning and teardown pipelines managed via Terraform with remote state stored in S3 (`rubaiyatrahim-fuchka-tfstate`, region `ap-southeast-1`) and state locking via DynamoDB (`fuchka-tfstate-lock`). All AWS credentials are injected securely from Jenkins Credentials.
 
-![S6](screenshots/S6-eid-rush.png)
+* **Provisioning Pipeline (`jenkins/Jenkinsfile.eid-rush`):** Runs `terraform fmt -check` → `validate` → `plan -out=tfplan` → manual approval gate (`"Boss, approve the Eid server?"`) → `apply`.
+* **AWS Resources (`terraform/`):**
+  * Public subnet, Internet Gateway, and route table inside the default VPC.
+  * Security Group (`fuchka-eid-rush-sg`) allowing SSH (`22`), HTTP (`80`), and Zabbix Agent (`10050`).
+  * Free-tier EC2 instance (`t3.micro`, Ubuntu 24.04 LTS) tagged `Owner=rubaiyatrahim`.
+  * Automated `user_data` script installing and configuring **Zabbix Agent 2** for active auto-registration (`HostMetadata=eid-rush-ec2`).
+* **Destroy Pipeline (`jenkins/Jenkinsfile.eid-over`):** Safely runs `terraform destroy` only when the user explicitly types `destroy` into the `CONFIRM` parameter.
+
+![S6 - Eid Rush Terraform Pipeline](screenshots/S6-eid-rush.png)
