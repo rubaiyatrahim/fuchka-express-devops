@@ -36,3 +36,9 @@ GitHub webhook-driven pipeline (`app/Jenkinsfile`) running tests, building commi
 Pushed a broken commit causing `/api/health` to return HTTP 500; the pipeline detected the failure and automatically rolled back to the previous healthy image tag.
 
 ![S5](screenshots/S5-rollback.png)
+---
+
+### Mission 5: Eid Rush (Infrastructure as Code with Terraform)
+Parameterized Jenkins pipeline (`jenkins/Jenkinsfile.terraform`) managing the scaled **Fuchka Express** stack (`terraform/`) with configurable backend replicas (`backend_replicas`), isolated Docker network (`fuchka-eid-rush-net`), and persistent volume (`fuchka-eid-pgdata`).
+
+![S6](screenshots/S6-eid-rush.png)
