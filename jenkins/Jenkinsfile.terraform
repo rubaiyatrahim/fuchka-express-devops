@@ -1,0 +1,71 @@
+pipeline {
+  agent { label 'linux' }
+  parameters {
+    choice(name: 'ACTION', choices: ['plan', 'apply', 'destroy'], description: 'Terraform action to run')
+    string(name: 'IMAGE_TAG', defaultValue: 'ba733a2', description: 'Healthy Docker Hub image tag from Mission 4')
+    string(name: 'BACKEND_REPLICAS', defaultValue: '2', description: 'Number of backend API replicas')
+  }
+  environment {
+    TF_IN_AUTOMATION = 'true'
+    TF_INPUT         = '0'
+  }
+  stages {
+    stage('Terraform Init') {
+      steps {
+        dir('terraform') {
+          sh 'terraform init'
+        }
+      }
+    }
+    stage('Terraform Validate & Plan') {
+      steps {
+        withCredentials([
+          string(credentialsId: 'fuchka-db-password', variable: 'DB_PASS')
+        ]) {
+          dir('terraform') {
+            sh '''
+              terraform validate
+              terraform plan \
+                -var="image_tag=${IMAGE_TAG}" \
+                -var="backend_replicas=${BACKEND_REPLICAS}" \
+                -var="db_password=${DB_PASS}" \
+                -out=tfplan
+            '''
+          }
+        }
+      }
+    }
+    stage('Terraform Apply / Destroy') {
+      when {
+        expression { params.ACTION in ['apply', 'destroy'] }
+      }
+      steps {
+        withCredentials([
+          string(credentialsId: 'fuchka-db-password', variable: 'DB_PASS')
+        ]) {
+          dir('terraform') {
+            script {
+              if (params.ACTION == 'apply') {
+                sh 'terraform apply -auto-approve tfplan'
+              } else {
+                sh '''
+                  terraform destroy -auto-approve \
+                    -var="image_tag=${IMAGE_TAG}" \
+                    -var="backend_replicas=${BACKEND_REPLICAS}" \
+                    -var="db_password=${DB_PASS}"
+                '''
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  post {
+    success {
+      dir('terraform') {
+        sh 'terraform output || true'
+      }
+    }
+  }
+}
