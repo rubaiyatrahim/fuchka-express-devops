@@ -13,9 +13,57 @@ data "aws_ami" "ubuntu" {
   }
 }
 
+data "aws_vpc" "default" {
+  default = true
+}
+
+resource "aws_subnet" "eid_rush_public" {
+  vpc_id                  = data.aws_vpc.default.id
+  cidr_block              = "172.31.250.0/24"
+  availability_zone       = "${var.aws_region}a"
+  map_public_ip_on_launch = true
+
+  tags = {
+    Name    = "fuchka-eid-rush-public-subnet"
+    Owner   = var.owner
+    Project = "fuchka-express"
+  }
+}
+
+resource "aws_internet_gateway" "eid_rush_igw" {
+  vpc_id = data.aws_vpc.default.id
+
+  tags = {
+    Name    = "fuchka-eid-rush-igw"
+    Owner   = var.owner
+    Project = "fuchka-express"
+  }
+}
+
+resource "aws_route_table" "eid_rush_rt" {
+  vpc_id = data.aws_vpc.default.id
+
+  route {
+    cidr_block = "0.0.0.0/0"
+    gateway_id = aws_internet_gateway.eid_rush_igw.id
+  }
+
+  tags = {
+    Name    = "fuchka-eid-rush-rt"
+    Owner   = var.owner
+    Project = "fuchka-express"
+  }
+}
+
+resource "aws_route_table_association" "eid_rush_rta" {
+  subnet_id      = aws_subnet.eid_rush_public.id
+  route_table_id = aws_route_table.eid_rush_rt.id
+}
+
 resource "aws_security_group" "eid_rush_sg" {
   name        = "fuchka-eid-rush-sg"
   description = "Security Group for Fuchka Express Eid Rush EC2"
+  vpc_id      = data.aws_vpc.default.id
 
   ingress {
     description = "SSH"
@@ -56,9 +104,11 @@ resource "aws_security_group" "eid_rush_sg" {
 }
 
 resource "aws_instance" "eid_rush" {
-  ami                    = data.aws_ami.ubuntu.id
-  instance_type          = var.instance_type
-  vpc_security_group_ids = [aws_security_group.eid_rush_sg.id]
+  ami                         = data.aws_ami.ubuntu.id
+  instance_type               = var.instance_type
+  subnet_id                   = aws_subnet.eid_rush_public.id
+  associate_public_ip_address = true
+  vpc_security_group_ids      = [aws_security_group.eid_rush_sg.id]
 
   user_data = <<-USERDATA
     #!/bin/bash
