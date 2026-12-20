@@ -1,0 +1,48 @@
+pipeline {
+  agent { label 'linux' }
+  parameters {
+    string(name: 'CONFIRM', defaultValue: '', description: 'Type "destroy" (exact lowercase) to tear down the Eid Rush EC2 server')
+  }
+  environment {
+    TF_IN_AUTOMATION = 'true'
+    TF_INPUT         = '0'
+  }
+  stages {
+    stage('Safety Check') {
+      steps {
+        script {
+          if (params.CONFIRM.trim() != 'destroy') {
+            error('Aborted: You must type exactly "destroy" in the CONFIRM parameter to run terraform destroy.')
+          }
+          echo 'Confirmation verified. Proceeding with terraform destroy...'
+        }
+      }
+    }
+
+    stage('Terraform Init') {
+      steps {
+        withCredentials([
+          string(credentialsId: 'aws-access-key-id', variable: 'AWS_ACCESS_KEY_ID'),
+          string(credentialsId: 'aws-secret-access-key', variable: 'AWS_SECRET_ACCESS_KEY')
+        ]) {
+          dir('terraform') {
+            sh 'terraform init'
+          }
+        }
+      }
+    }
+
+    stage('Terraform Destroy') {
+      steps {
+        withCredentials([
+          string(credentialsId: 'aws-access-key-id', variable: 'AWS_ACCESS_KEY_ID'),
+          string(credentialsId: 'aws-secret-access-key', variable: 'AWS_SECRET_ACCESS_KEY')
+        ]) {
+          dir('terraform') {
+            sh 'terraform destroy -auto-approve'
+          }
+        }
+      }
+    }
+  }
+}

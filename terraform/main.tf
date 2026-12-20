@@ -1,83 +1,92 @@
-resource "docker_network" "eid_rush" {
-  name = "fuchka-eid-rush-net"
-}
+data "aws_ami" "ubuntu" {
+  most_recent = true
+  owners      = ["099720109477"] # Canonical
 
-resource "docker_volume" "eid_pgdata" {
-  name = "fuchka-eid-pgdata"
-}
-
-resource "docker_image" "postgres" {
-  name         = "postgres:16-alpine"
-  keep_locally = true
-}
-
-resource "docker_image" "backend" {
-  name         = "${var.dockerhub_user}/fuchka-backend:${var.image_tag}"
-  keep_locally = true
-}
-
-resource "docker_image" "frontend" {
-  name         = "${var.dockerhub_user}/fuchka-frontend:${var.image_tag}"
-  keep_locally = true
-}
-
-resource "docker_container" "db" {
-  name  = "fuchka-eid-db"
-  image = docker_image.postgres.image_id
-
-  networks_advanced {
-    name    = docker_network.eid_rush.name
-    aliases = ["db"]
+  filter {
+    name   = "name"
+    values = ["ubuntu/images/hvm-ssd-gp3/ubuntu-noble-24.04-amd64-server-*"]
   }
 
-  volumes {
-    volume_name    = docker_volume.eid_pgdata.name
-    container_path = "/var/lib/postgresql/data"
+  filter {
+    name   = "virtualization-type"
+    values = ["hvm"]
   }
-
-  env = [
-    "POSTGRES_USER=fuchka_user",
-    "POSTGRES_PASSWORD=${var.db_password}",
-    "POSTGRES_DB=fuchka_db"
-  ]
-
-  restart = "unless-stopped"
 }
 
-resource "docker_container" "backend" {
-  count = var.backend_replicas
-  name  = "fuchka-eid-backend-${count.index + 1}"
-  image = docker_image.backend.image_id
+resource "aws_security_group" "eid_rush_sg" {
+  name        = "fuchka-eid-rush-sg"
+  description = "Security Group for Fuchka Express Eid Rush EC2"
 
-  networks_advanced {
-    name    = docker_network.eid_rush.name
-    aliases = ["backend"]
+  ingress {
+    description = "SSH"
+    from_port   = 22
+    to_port     = 22
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
   }
 
-  env = [
-    "DB_HOST=db",
-    "POSTGRES_USER=fuchka_user",
-    "POSTGRES_PASSWORD=${var.db_password}",
-    "POSTGRES_DB=fuchka_db"
-  ]
+  ingress {
+    description = "HTTP"
+    from_port   = 80
+    to_port     = 80
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
 
-  depends_on = [docker_container.db]
-  restart    = "unless-stopped"
+  ingress {
+    description = "Zabbix Agent"
+    from_port   = 10050
+    to_port     = 10050
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+
+  egress {
+    from_port   = 0
+    to_port     = 0
+    protocol    = "-1"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+
+  tags = {
+    Name    = "fuchka-eid-rush-sg"
+    Owner   = var.owner
+    Project = "fuchka-express"
+  }
 }
 
-resource "docker_container" "frontend" {
-  name  = "fuchka-eid-frontend"
-  image = docker_image.frontend.image_id
+resource "aws_instance" "eid_rush" {
+  ami                    = data.aws_ami.ubuntu.id
+  instance_type          = var.instance_type
+  vpc_security_group_ids = [aws_security_group.eid_rush_sg.id]
 
-  networks_advanced {
-    name = docker_network.eid_rush.name
+  user_data = <<-USERDATA
+    #!/bin/bash
+    set -e
+    apt-get update -y
+    apt-get install -y wget
+
+    # Install Zabbix Agent 2 (7.0 LTS)
+    wget -q https://repo.zabbix.com/zabbix/7.0/ubuntu/pool/main/z/zabbix-release/zabbix-release_latest_7.0+ubuntu24.04_all.deb
+    dpkg -i zabbix-release_latest_7.0+ubuntu24.04_all.deb
+    apt-get update -y
+    apt-get install -y zabbix-agent2
+
+    # Configure for active auto-registration
+    sed -i "s/^Server=.*/Server=${var.zabbix_server_host}/" /etc/zabbix/zabbix_agent2.conf
+    sed -i "s/^ServerActive=.*/ServerActive=${var.zabbix_server_host}:10051/" /etc/zabbix/zabbix_agent2.conf
+    sed -i "s/^Hostname=.*/# Hostname=/" /etc/zabbix/zabbix_agent2.conf
+    echo "HostnameItem=system.hostname" >> /etc/zabbix/zabbix_agent2.conf
+    echo "HostMetadata=eid-rush-ec2" >> /etc/zabbix/zabbix_agent2.conf
+
+    systemctl enable zabbix-agent2
+    systemctl restart zabbix-agent2
+  USERDATA
+
+  tags = {
+    Name    = "fuchka-eid-rush-server"
+    Owner   = var.owner
+    Project = "fuchka-express"
+    Event   = "Chand-Raat"
   }
-
-  ports {
-    internal = 80
-    external = var.base_frontend_port
-  }
-
-  depends_on = [docker_container.backend]
-  restart    = "unless-stopped"
 }

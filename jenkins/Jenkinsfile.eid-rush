@@ -1,0 +1,74 @@
+pipeline {
+  agent { label 'linux' }
+  environment {
+    TF_IN_AUTOMATION = 'true'
+    TF_INPUT         = '0'
+  }
+  stages {
+    stage('Terraform Init') {
+      steps {
+        withCredentials([
+          string(credentialsId: 'aws-access-key-id', variable: 'AWS_ACCESS_KEY_ID'),
+          string(credentialsId: 'aws-secret-access-key', variable: 'AWS_SECRET_ACCESS_KEY')
+        ]) {
+          dir('terraform') {
+            sh 'terraform init'
+          }
+        }
+      }
+    }
+
+    stage('Format Check') {
+      steps {
+        dir('terraform') {
+          sh 'terraform fmt -check -recursive'
+        }
+      }
+    }
+
+    stage('Validate') {
+      steps {
+        dir('terraform') {
+          sh 'terraform validate'
+        }
+      }
+    }
+
+    stage('Plan') {
+      steps {
+        withCredentials([
+          string(credentialsId: 'aws-access-key-id', variable: 'AWS_ACCESS_KEY_ID'),
+          string(credentialsId: 'aws-secret-access-key', variable: 'AWS_SECRET_ACCESS_KEY'),
+          string(credentialsId: 'zabbix-server-host', variable: 'ZABBIX_HOST')
+        ]) {
+          dir('terraform') {
+            sh 'terraform plan -var="zabbix_server_host=${ZABBIX_HOST}" -out=tfplan'
+          }
+        }
+      }
+    }
+
+    stage('Manual Approval') {
+      steps {
+        input(
+          message: 'Boss, approve the Eid server?',
+          ok: 'Approve & Launch'
+        )
+      }
+    }
+
+    stage('Apply') {
+      steps {
+        withCredentials([
+          string(credentialsId: 'aws-access-key-id', variable: 'AWS_ACCESS_KEY_ID'),
+          string(credentialsId: 'aws-secret-access-key', variable: 'AWS_SECRET_ACCESS_KEY')
+        ]) {
+          dir('terraform') {
+            sh 'terraform apply -auto-approve tfplan'
+            sh 'terraform output'
+          }
+        }
+      }
+    }
+  }
+}

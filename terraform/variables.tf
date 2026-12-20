@@ -1,29 +1,23 @@
-variable "dockerhub_user" {
+variable "aws_region" {
   type        = string
-  description = "Docker Hub username hosting fuchka-express images"
+  description = "AWS region for the Eid Rush EC2 server"
+  default     = "ap-south-1"
+}
+
+variable "instance_type" {
+  type        = string
+  description = "Free-tier eligible EC2 instance type"
+  default     = "t3.micro"
+}
+
+variable "owner" {
+  type        = string
+  description = "GitHub username for resource tagging"
   default     = "rubaiyatrahim"
 }
 
-variable "image_tag" {
+variable "zabbix_server_host" {
   type        = string
-  description = "Image tag (commit SHA) to deploy"
-  default     = "latest"
-}
-
-variable "db_password" {
-  type        = string
-  description = "PostgreSQL password for fuchka_db"
-  sensitive   = true
-}
-
-variable "backend_replicas" {
-  type        = number
-  description = "Number of backend API containers to run during Eid Rush"
-  default     = 2
-}
-
-variable "base_frontend_port" {
-  type        = number
-  description = "Host port for the Eid Rush frontend instance"
-  default     = 8085
+  description = "Public IP or tunnel hostname of the Zabbix server for auto-registration"
+  default     = "192.168.0.35"
 }
